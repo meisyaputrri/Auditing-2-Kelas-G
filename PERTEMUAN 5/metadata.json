@@ -1,0 +1,6 @@
+{
+  "name": "Diorama Audit 3D — PT Nusantara Distribusi Mandiri",
+  "description": "Diorama 3D isometrik interaktif berbasis Three.js dan Cannon.js untuk visualisasi alur siklus penjualan, penagihan, serta 5 temuan anomali audit PT Nusantara Distribusi Mandiri Tahun Buku 2023.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
