@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Audit Sampling Architecture Diagram — Arens Ch. 17</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            terminal: {
+              bg: '#0b1120',
+              panel: '#0f172a',
+              card: '#131c31',
+              border: '#1e293b',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background-color: #0b1120;
+      color: #e2e8f0;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Grid Background for Architecture Canvas */
+    .arch-grid {
+      background-color: #0b1120;
+      background-image: 
+        radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.14) 1px, transparent 0);
+      background-size: 24px 24px;
+    }
+
+    /* Animated SVG Flow Lines */
+    @keyframes flowDash {
+      to { stroke-dashoffset: -24; }
+    }
+    .flow-line-active {
+      stroke-dasharray: 6 6;
+      animation: flowDash 0.9s linear infinite;
+    }
+    .flow-line-feedback {
+      stroke-dasharray: 7 5;
+      animation: flowDash 0.7s linear infinite;
+    }
+
+    /* Node Card Glow & Transitions */
+    .arch-node {
+      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, opacity 0.25s ease, border-color 0.2s ease;
+      cursor: pointer;
+      user-select: none;
+    }
+    .arch-node:hover {
+      transform: translateY(-2px);
+    }
+    .arch-node.dimmed {
+      opacity: 0.28;
+      filter: grayscale(60%);
+    }
+    .arch-node.selected {
+      box-shadow: 0 0 0 2px #f8fafc, 0 12px 30px -5px rgba(56, 189, 248, 0.35);
+      transform: translateY(-2px) scale(1.01);
+    }
+
+    /* Pulse ring for active simulation step */
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.6); }
+      70% { box-shadow: 0 0 0 10px rgba(56, 189, 248, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
+    }
+    .sim-active-node {
+      animation: pulseRing 1.6s infinite;
+      border-width: 2px !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP NAVIGATION & CONTROL BAR -->
+  <header class="sticky top-0 z-40 bg-[#0f172a]/95 backdrop-blur border-b border-slate-800 px-4 py-3">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <!-- Title & Subtitle -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500/20 to-purple-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 font-mono font-bold text-sm shadow-inner">
+          CH17
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base md:text-lg font-bold tracking-tight text-white">
+              METODOLOGI SAMPLING AUDIT UNTUK PENGUJIAN RINCIAN SALDO
+            </h1>
+            <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+              INTERACTIVE v2.0
+            </span>
+          </div>
+          <p class="text-xs text-cyan-400 font-mono">
+            Arens, Elder, Beasley (18th Ed.) — Chapter 17 Virtual Architecture & Live Simulator
+          </p>
+        </div>
+      </div>
+
+      <!-- Interactive Toolbar Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Path Filter Selector -->
+        <div class="flex items-center bg-slate-900 border border-slate-700/80 rounded-xl p-1 text-xs">
+          <button onclick="setPathFilter('all')" id="btn-path-all" class="path-btn px-2.5 py-1.5 rounded-lg font-medium bg-slate-700 text-white transition">
+            Semua Jalur
+          </button>
+          <button onclick="setPathFilter('nonstat')" id="btn-path-nonstat" class="path-btn px-2.5 py-1.5 rounded-lg font-medium text-emerald-400 hover:bg-emerald-500/10 transition">
+            A: Nonstat
+          </button>
+          <button onclick="setPathFilter('mus')" id="btn-path-mus" class="path-btn px-2.5 py-1.5 rounded-lg font-medium text-purple-400 hover:bg-purple-500/10 transition">
+            B: MUS / PPS
+          </button>
+          <button onclick="setPathFilter('variables')" id="btn-path-variables" class="path-btn px-2.5 py-1.5 rounded-lg font-medium text-pink-400 hover:bg-pink-500/10 transition">
+            C: Variables
+          </button>
+        </div>
+
+        <!-- Step-by-Step Walkthrough Controls -->
+        <div class="flex items-center gap-1.5 bg-slate-900 border border-slate-700/80 rounded-xl p-1">
+          <button onclick="stepSimulation(-1)" title="Langkah Sebelumnya" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+          </button>
+          <button onclick="toggleAutoPlay()" id="btn-autoplay" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition shadow">
+            <svg id="icon-play" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/></svg>
+            <span id="label-autoplay">Simulasi Alur</span>
+          </button>
+          <button onclick="stepSimulation(1)" title="Langkah Berikutnya" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+
+        <!-- Toggle Simulator Drawer / Modal -->
+        <button onclick="switchRightTab('simulator')" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+          <span>Kalkulator Audit</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Legend Bar -->
+    <div class="max-w-[1600px] mx-auto mt-2.5 pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+        <span class="flex items-center gap-1.5 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span> Input & Parameter</span>
+        <span class="flex items-center gap-1.5 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-blue-500"></span> Fase I: Perencanaan</span>
+        <span class="flex items-center gap-1.5 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span> Jalur A: Nonstat & Accept</span>
+        <span class="flex items-center gap-1.5 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-purple-500"></span> Jalur B: MUS & Proyeksi</span>
+        <span class="flex items-center gap-1.5 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-pink-500"></span> Jalur C: Variables</span>
+        <span class="flex items-center gap-1.5 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-cyan-500"></span> Fase II: Eksekusi & Lapangan</span>
+        <span class="flex items-center gap-1.5 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-red-500"></span> Feedback Loop Penolakan</span>
+      </div>
+      <div class="flex items-center gap-2 text-slate-400 font-mono">
+        <span>Zoom:</span>
+        <button onclick="changeZoom(-0.1)" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-white">-</button>
+        <span id="zoom-display" class="w-10 text-center text-slate-200">100%</span>
+        <button onclick="changeZoom(0.1)" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-white">+</button>
+        <button onclick="resetView()" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-400">Reset</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE: INTERACTIVE DIAGRAM + RIGHT INSPECTOR/SIMULATOR -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-4 p-4">
+    
+    <!-- LEFT/CENTER: INTERACTIVE ARCHITECTURE CANVAS (8 COLS ON DESKTOP) -->
+    <section class="lg:col-span-8 flex flex-col bg-[#0f172a] border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
+      <!-- Canvas Header Status Bar -->
+      <div class="px-4 py-2.5 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between text-xs">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="font-mono text-slate-300" id="sim-status-text">Mode Eksplorasi: Klik node mana saja untuk melihat detail & rumus</span>
+        </div>
+        <span class="text-slate-500 hidden sm:inline font-mono">Drag untuk geser • Scroll/tombol untuk zoom</span>
+      </div>
+
+      <!-- Scrollable / Pannable Diagram Viewport -->
+      <div id="canvas-viewport" class="relative flex-1 min-h-[680px] lg:min-h-[780px] overflow-auto arch-grid p-4 cursor-grab active:cursor-grabbing">
+        <div id="diagram-stage" class="relative w-[1140px] h-[880px] mx-auto origin-top-left transition-transform duration-150">
+          
+          <!-- SVG CONNECTOR LAYER -->
+          <svg id="connector-svg" class="absolute inset-0 w-full h-full pointer-events-none z-10" viewBox="0 0 1140 880">
+            <defs>
+              <!-- Arrowheads per color -->
+              <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"/>
+              </marker>
+              <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#3b82f6"/>
+              </marker>
+              <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981"/>
+              </marker>
+              <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#a855f7"/>
+              </marker>
+              <marker id="arrow-pink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#ec4899"/>
+              </marker>
+              <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#06b6d4"/>
+              </marker>
+              <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444"/>
+              </marker>
+            </defs>
+
+            <!-- Connectors injected dynamically by JS for pixel-accurate alignment -->
+          </svg>
+
+          <!-- LAYER 1: FASE I PERENCANAAN (STEPS 1 - 9) -->
+          <div class="absolute left-3 top-2 w-[1080px] h-[215px] rounded-2xl border border-dashed border-blue-500/40 bg-blue-950/10 pointer-events-none">
+            <div class="inline-block px-3 py-1 bg-[#0f172a] border border-blue-500/40 rounded-tl-xl rounded-br-xl text-[11px] font-mono font-bold text-blue-400 tracking-wider">
+              FASE I: PERENCANAAN SAMPLING AUDIT (STEPS 1 – 9)
+            </div>
+          </div>
+
+          <!-- LAYER 2: TIGA METODOLOGI SAMPLING -->
+          <div class="absolute left-3 top-[242px] w-[1080px] h-[235px] rounded-2xl border border-dashed border-purple-500/40 bg-purple-950/10 pointer-events-none">
+            <div class="inline-block px-3 py-1 bg-[#0f172a] border border-purple-500/40 rounded-tl-xl rounded-br-xl text-[11px] font-mono font-bold text-purple-400 tracking-wider">
+              METODOLOGI SAMPLING UNTUK PENGUJIAN RINCIAN SALDO (3 JALUR UTAMA)
+            </div>
+          </div>
+
+          <!-- LAYER 3: FASE II EKSEKUSI & PENGUJIAN LAPANGAN -->
+          <div class="absolute left-3 top-[502px] w-[1080px] h-[165px] rounded-2xl border border-dashed border-cyan-500/40 bg-cyan-950/10 pointer-events-none">
+            <div class="inline-block px-3 py-1 bg-[#0f172a] border border-cyan-500/40 rounded-tl-xl rounded-br-xl text-[11px] font-mono font-bold text-cyan-400 tracking-wider">
+              FASE II: EKSEKUSI SAMPLING & PROSEDUR AUDIT (STEPS 10 – 11)
+            </div>
+          </div>
+
+          <!-- LAYER 4: FASE III EVALUASI & KEPUTUSAN -->
+          <div class="absolute left-3 top-[692px] w-[1080px] h-[175px] rounded-2xl border border-dashed border-emerald-500/40 bg-emerald-950/10 pointer-events-none">
+            <div class="inline-block px-3 py-1 bg-[#0f172a] border border-emerald-500/40 rounded-tl-xl rounded-br-xl text-[11px] font-mono font-bold text-emerald-400 tracking-wider">
+              FASE III: EVALUASI HASIL & TINGKAT PENERIMAAN POPULASI (STEPS 12 – 14)
+            </div>
+          </div>
+
+          <!-- NODES CONTAINER (Injected by JS) -->
+          <div id="nodes-container" class="relative z-20 w-full h-full"></div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT PANEL: NODE INSPECTOR + INTERACTIVE AUDIT SIMULATOR (4 COLS ON DESKTOP) -->
+    <aside class="lg:col-span-4 flex flex-col bg-[#0f172a] border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
+      <!-- Panel Tabs -->
+      <div class="grid grid-cols-3 bg-slate-900 border-b border-slate-800 p-1 gap-1">
+        <button onclick="switchRightTab('inspector')" id="tab-inspector" class="right-tab-btn py-2 px-2 rounded-xl text-xs font-semibold bg-slate-800 text-white transition">
+          Detail Node
+        </button>
+        <button onclick="switchRightTab('simulator')" id="tab-simulator" class="right-tab-btn py-2 px-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition">
+          Kalkulator & Uji
+        </button>
+        <button onclick="switchRightTab('reference')" id="tab-reference" class="right-tab-btn py-2 px-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition">
+          14 Langkah Ch.17
+        </button>
+      </div>
+
+      <!-- TAB 1: NODE INSPECTOR -->
+      <div id="panel-inspector" class="p-4 flex-1 overflow-y-auto space-y-4">
+        <div id="inspector-content">
+          <!-- Populated dynamically when a node is clicked -->
+        </div>
+      </div>
+
+      <!-- TAB 2: LIVE AUDIT SAMPLING CALCULATOR & DECISION SIMULATOR -->
+      <div id="panel-simulator" class="hidden p-4 flex-1 overflow-y-auto space-y-4">
+        <div class="bg-slate-900/90 border border-amber-500/30 rounded-xl p-3">
+          <div class="flex items-center justify-between mb-1">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-400 font-mono">Simulator Sampling Audit</h3>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 font-mono">Live Decision Gate</span>
+          </div>
+          <p class="text-xs text-slate-400">Uji parameter populasi piutang usaha dan lihat hasil evaluasi pada diagram secara real-time.</p>
+        </div>
+
+        <!-- Method Selector -->
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Pilih Metodologi Sampling</label>
+          <select id="sim-method" onchange="runAuditSimulation()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+            <option value="mus">Jalur B: Monetary Unit Sampling (MUS / PPS)</option>
+            <option value="nonstat">Jalur A: Nonstatistical Sampling (AICPA Formula)</option>
+            <option value="variables">Jalur C: Variables Sampling (Difference Estimation)</option>
+          </select>
+        </div>
+
+        <!-- Input Grid -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Nilai Buku Populasi ($)</label>
+            <input type="number" id="sim-pop-value" value="1200000" step="50000" oninput="runAuditSimulation()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white focus:border-amber-400 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Tolerable Misstatement ($)</label>
+            <input type="number" id="sim-tm" value="40000" step="5000" oninput="runAuditSimulation()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white focus:border-amber-400 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">ARIA (Risiko Salah Terima)</label>
+            <select id="sim-aria" onchange="runAuditSimulation()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white focus:border-amber-400 focus:outline-none">
+              <option value="5">5% (Conf. Factor 3.00)</option>
+              <option value="10" selected>10% (Conf. Factor 2.31)</option>
+              <option value="15">15% (Conf. Factor 1.90)</option>
+              <option value="25">25% (Conf. Factor 1.39)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Jumlah Akun Populasi (N)</label>
+            <input type="number" id="sim-pop-n" value="400" step="20" oninput="runAuditSimulation()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white focus:border-amber-400 focus:outline-none">
+          </div>
+        </div>
+
+        <!-- Sample Audit Findings Simulation -->
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-cyan-400">Temuan Salah Saji di Sampel</span>
+            <button onclick="applyPresetScenario('pass')" class="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30">Skenario Wajar</button>
+            <button onclick="applyPresetScenario('fail')" class="text-[10px] px-2 py-0.5 rounded bg-red-500/20 text-red-300 hover:bg-red-500/30">Skenario Tolak</button>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Total Nilai Sampel Diuji ($)</label>
+              <input type="number" id="sim-sample-book" value="180000" step="10000" oninput="runAuditSimulation()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white">
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Salah Saji Ditemukan ($)</label>
+              <input type="number" id="sim-sample-error" value="2400" step="500" oninput="runAuditSimulation()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white">
+            </div>
+          </div>
+        </div>
+
+        <!-- Simulation Output Card -->
+        <div id="sim-output-card" class="rounded-xl border p-3.5 space-y-2.5 transition-all">
+          <!-- Populated by runAuditSimulation() -->
+        </div>
+      </div>
+
+      <!-- TAB 3: 14 STEPS REFERENCE -->
+      <div id="panel-reference" class="hidden p-4 flex-1 overflow-y-auto space-y-3">
+        <div class="text-xs text-slate-400 pb-2 border-b border-slate-800">
+          Pemetaan lengkap <strong class="text-white">14 Langkah Sampling Audit</strong> (Arens Ch. 17) ke dalam 8 blok arsitektur diagram:
+        </div>
+        <div id="steps-list" class="space-y-2"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. ARCHITECTURE DATA MODEL (NODES, FLOWS, AND AUDIT CONTENT)
+    // =========================================================================
+    const ARCH_NODES = [
+      // FASE I: PERENCANAAN (Y = 38)
+      {
+        id: 'n_inputs',
+        x: 28, y: 38, w: 235, h: 162,
+        stepNum: '1',
+        title: 'Input Perencanaan',
+        badge: 'PARAMETER',
+        theme: 'amber',
+        paths: ['all', 'nonstat', 'mus', 'variables'],
+        stepsCovered: 'Steps 4, 6, 7, 8',
+        lines: [
+          'Pop. Record Value (N / $)',
+          'Tolerable Misstatement (TM)',
+          'ARIA & ARIR Risk Levels',
+          'Estimated Pop. Misstatement'
+        ],
+        details: {
+          summary: 'Menetapkan parameter kuantitatif dan risiko audit sebelum sampel dipilih. TM adalah alokasi performance materiality pada akun tertentu.',
+          formula: 'TM ≤ Performance Materiality | ARIA = 1 - Confidence Level',
+          keyPoints: [
+            'Nilai Catatan Populasi ($): Total saldo buku akun (misal Piutang Usaha).',
+            'Tolerable Misstatement (TM): Batas salah saji maksimum yang masih dapat diterima.',
+            'ARIA: Risiko bahwa auditor menyimpulkan saldo wajar padahal mengandung salah saji > TM.',
+            'EPER: Estimasi salah saji populasi berdasarkan audit tahun lalu dan pengendalian internal.'
+          ]
+        }
+      },
+      {
+        id: 'n_def',
+        x: 298, y: 38, w: 235, h: 162,
+        stepNum: '2',
+        title: 'Definisi Audit',
+        badge: 'OBJEKTIF',
+        theme: 'blue',
+        paths: ['all', 'nonstat', 'mus', 'variables'],
+        stepsCovered: 'Steps 1, 2, 3, 5',
+        lines: [
+          'Uji Kewajaran Saldo Dolar',
+          'Identifikasi Unit Sampling',
+          'Eliminasi Item Material (>TM)',
+          'Definisi Salah Saji Dolar'
+        ],
+        details: {
+          summary: 'Merumuskan tujuan pengujian rincian saldo, memastikan sampling relevan, serta memisahkan item individual yang nilainya melebihi TM untuk diuji 100%.',
+          formula: 'Populasi Tersampling = Total Saldo Buku − Item Individual > TM',
+          keyPoints: [
+            'Objektif: Memverifikasi apakah saldo akhir akun dinyatakan secara wajar (existence, accuracy, valuation).',
+            'Top-Stratum (100% Examined): Akun dengan saldo ≥ TM langsung diuji seluruhnya tanpa sampling.',
+            'Definisi Misstatement: Perbedaan moneter antara nilai buku klien dengan nilai hasil audit.'
+          ]
+        }
+      },
+      {
+        id: 'n_strat',
+        x: 568, y: 38, w: 235, h: 162,
+        stepNum: '3',
+        title: 'Stratifikasi Populasi',
+        badge: 'STRATIFIKASI',
+        theme: 'blue',
+        paths: ['all', 'nonstat', 'mus', 'variables'],
+        stepsCovered: 'Step 4 (Stratification)',
+        lines: [
+          'Bagi Saldo ke dlm Strata',
+          'Penekanan pada $ Nilai Besar',
+          'Pengurangan Variabilitas Pop.',
+          'Efisiensi Ukuran Sampel'
+        ],
+        details: {
+          summary: 'Membagi populasi ke dalam sub-populasi (strata) berdasarkan ukuran saldo dolar agar auditor dapat memfokuskan sampel lebih banyak pada item bernilai besar.',
+          formula: 'Total Populasi = Stratum 1 (100%) + Stratum 2 (Besar) + Stratum 3 (Kecil)',
+          keyPoints: [
+            'Mengurangi varians/standar deviasi dalam setiap stratum sehingga ukuran sampel total lebih kecil.',
+            'Pada MUS/PPS, stratifikasi terjadi secara otomatis karena setiap $1 memiliki peluang terpilih yang sama.'
+          ]
+        }
+      },
+      {
+        id: 'n_size',
+        x: 838, y: 38, w: 235, h: 162,
+        stepNum: '4',
+        title: 'Formula Ukuran Sampel',
+        badge: 'SAMPLE SIZE',
+        theme: 'amber',
+        paths: ['all', 'nonstat', 'mus', 'variables'],
+        stepsCovered: 'Step 9',
+        lines: [
+          'Nonstat: (Pop / TM) × Conf',
+          'MUS: Conf Factor / TM %',
+          'Variables: (N × z × Sd / E)²',
+          'Menghasilkan Initial Size (n)'
+        ],
+        details: {
+          summary: 'Menghitung jumlah unit sampel awal (n) sesuai metodologi yang dipilih auditor dengan mempertimbangkan ARIA, TM, dan estimasi salah saji.',
+          formula: 'n_Nonstat = (BV / TM) × RF  |  n_MUS = (BV × RF) / (TM - EPER×EF)',
+          keyPoints: [
+            'Nonstatistical (AICPA): Memakai faktor kepercayaan berdasarkan penilaian risiko gabungan.',
+            'MUS: Menggunakan tabel Poisson / faktor kepercayaan atas TM dikurangi efek EPER.',
+            'Variables: Memakai estimasi standar deviasi (Sd) dari sampel pendahuluan (pilot sample).'
+          ]
+        }
+      },
+
+      // METODOLOGI SAMPLING 3 JALUR (Y = 278)
+      {
+        id: 'm_nonstat',
+        x: 28, y: 278, w: 325, h: 185,
+        stepNum: 'A',
+        title: 'Jalur A: Nonstatistical Sampling',
+        badge: 'NON-STATISTICAL',
+        theme: 'emerald',
+        paths: ['all', 'nonstat'],
+        stepsCovered: 'Steps 5, 10, 12 (Nonstat)',
+        lines: [
+          'Unit Sampling: Unit Fisik (Akun)',
+          'Pemilihan: Stratified Random / Haphazard',
+          'Proyeksi: Langsung per Strata',
+          'Point Est = Sum(Error_s / Sample_s × Pop_s)',
+          'Sampling Risk dievaluasi kualitatif'
+        ],
+        details: {
+          summary: 'Metodologi paling umum dalam praktik audit karena sederhana. Auditor menggunakan pertimbangan profesional (judgment) untuk mengevaluasi risiko sampling.',
+          formula: 'Point Estimate = Σ [ (Salah Saji Sampel_i / Nilai Buku Sampel_i) × Nilai Buku Strata_i ]',
+          keyPoints: [
+            'Tidak mengukur sampling risk secara matematis, melainkan membandingkan selisih (TM − Point Estimate) secara kualitatif.',
+            'Tetap wajib menggunakan stratifikasi dan seleksi yang representatif (tidak bias).'
+          ]
+        }
+      },
+      {
+        id: 'm_mus',
+        x: 382, y: 278, w: 325, h: 185,
+        stepNum: 'B',
+        title: 'Jalur B: Monetary Unit Sampling',
+        badge: 'MUS / PPS',
+        theme: 'purple',
+        paths: ['all', 'mus'],
+        stepsCovered: 'Steps 5, 10, 12 (MUS)',
+        lines: [
+          'Unit Sampling: Individual Dollar ($1)',
+          'Pemilihan: PPS (Probability Prop. to Size)',
+          'Otomatis pilih saldo dolar besar',
+          'Evaluasi: Calculate Misstatement Bound',
+          'Tainting % = Error / Recorded $'
+        ],
+        details: {
+          summary: 'Metode statistik yang menggabungkan atribut sampling dengan unit moneter. Sangat efektif untuk mendeteksi overstatement pada piutang dan persediaan.',
+          formula: 'Upper Bound = Basic Precision (Interval × RF₀) + Incremental Allowance',
+          keyPoints: [
+            'Interval Sampling (J) = Nilai Buku Populasi / Ukuran Sampel (n).',
+            'Setiap akun dengan saldo ≥ Interval otomatis terpilih 100%.',
+            'Tainting % diterapkan pada item salah saji yang nilainya lebih kecil dari interval.'
+          ]
+        }
+      },
+      {
+        id: 'm_var',
+        x: 736, y: 278, w: 337, h: 185,
+        stepNum: 'C',
+        title: 'Jalur C: Variables Sampling',
+        badge: 'VARIABLES',
+        theme: 'pink',
+        paths: ['all', 'variables'],
+        stepsCovered: 'Steps 5, 10, 12 (Variables)',
+        lines: [
+          'Unit Sampling: Akun / Unit Fisik',
+          'Menggunakan Kurva Normal & Std Deviasi',
+          'Difference / Ratio / MPU Estimation',
+          'Menghitung Confidence Interval & Limits',
+          'Cocok jika banyak selisih over/under'
+        ],
+        details: {
+          summary: 'Menggunakan teori distribusi normal untuk mengestimasi total nilai audit atau total salah saji populasi beserta interval kepercayaannya.',
+          formula: 'CPI = N × z × (Sd / √n)   |   Limits = Point Estimate ± CPI',
+          keyPoints: [
+            'Difference Estimation: Mengukur rata-rata selisih per akun × N.',
+            'Ratio Estimation: Mengalikan rasio salah saji sampel dengan total nilai buku populasi.',
+            'Mean-per-Unit (MPU): Mengalikan rata-rata nilai audit sampel dengan N.'
+          ]
+        }
+      },
+
+      // FASE II: EKSEKUSI & LAPANGAN (Y = 536)
+      {
+        id: 'n_select',
+        x: 130, y: 536, w: 365, h: 112,
+        stepNum: '5',
+        title: 'Pemilihan Sampel',
+        badge: 'SELEKSI',
+        theme: 'cyan',
+        paths: ['all', 'nonstat', 'mus', 'variables'],
+        stepsCovered: 'Step 10',
+        lines: [
+          'Random / Sistematis / PPS / Haphazard',
+          'Kontrol dokumen sampel dari klien'
+        ],
+        details: {
+          summary: 'Mengeksekusi pemilihan item fisik atau unit dolar dari populasi menggunakan generator angka acak, interval sistematis PPS, atau pemilihan terstratifikasi.',
+          formula: 'Start Acak ∈ [1, Interval]  →  Item ke-k = Start + (k × Interval)',
+          keyPoints: [
+            'Memastikan setiap unit dalam populasi memiliki peluang terpilih yang diketahui (untuk statistik).',
+            'Menjaga integritas daftar populasi klien (completeness check).'
+          ]
+        }
+      },
+      {
+        id: 'n_test',
+        x: 565, y: 536, w: 400, h: 112,
+        stepNum: '6',
+        title: 'Prosedur Pengujian Saldo',
+        badge: 'FIELDWORK',
+        theme: 'cyan',
+        paths: ['all', 'nonstat', 'mus', 'variables'],
+        stepsCovered: 'Step 11',
+        lines: [
+          'Konfirmasi Positif / Negatif Piutang',
+          'Prosedur Alternatif: Cash / Penerimaan & Shipping'
+        ],
+        details: {
+          summary: 'Melaksanakan prosedur audit substantif atas setiap item sampel yang terpilih untuk menentukan nilai audit sebenarnya.',
+          formula: 'Misstatement Item_i = Recorded Value_i − Audited Value_i',
+          keyPoints: [
+            'Mengirim surat konfirmasi piutang langsung ke pelanggan.',
+            'Untuk konfirmasi yang tidak dibalas (non-response), wajib melakukan prosedur alternatif (cek pelunasan kas setelah tanggal neraca & bukti pengiriman).'
+          ]
+        }
+      },
+
+      // FASE III: EVALUASI & KEPUTUSAN (Y = 728)
+      {
+        id: 'n_project',
+        x: 28, y: 728, w: 265, h: 122,
+        stepNum: '7',
+        title: 'Proyeksi Salah Saji',
+        badge: 'PROYEKSI',
+        theme: 'purple',
+        paths: ['all', 'nonstat', 'mus', 'variables'],
+        stepsCovered: 'Steps 12 & 13',
+        lines: [
+          'Hitung Point Estimate ($)',
+          'Hitung Sampling Risk / Bound',
+          'Evaluasi Kualitatif / Penyebab Error'
+        ],
+        details: {
+          summary: 'Menggeneralisasi salah saji yang ditemukan dalam sampel ke seluruh populasi dan menghitung cadangan risiko sampling (Upper Bound / CPI).',
+          formula: 'Total Misstatement Bound = Projected Misstatement + Allowance for Sampling Risk',
+          keyPoints: [
+            'Menambahkan kembali salah saji 100% yang ditemukan pada top-stratum (> TM).',
+            'Menganalisis sifat kesalahan: apakah kecurangan (fraud), kesalahan sistemis, atau human error terisolasi.'
+          ]
+        }
+      },
+      {
+        id: 'n_gate',
+        x: 332, y: 728, w: 295, h: 122,
+        stepNum: '8',
+        title: 'Decision Gate / Ambang Batas',
+        badge: 'EVALUASI',
+        theme: 'amber',
+        paths: ['all', 'nonstat', 'mus', 'variables'],
+        stepsCovered: 'Step 14 (Decision)',
+        lines: [
+          'Apakah Bound / Point Estimate ≤ TM?',
+          'Verifikasi ketersediaan bukti cukup'
+        ],
+        details: {
+          summary: 'Gerbang keputusan utama dalam Chapter 17: membandingkan batas atas salah saji (Upper Misstatement Bound) terhadap Tolerable Misstatement (TM).',
+          formula: 'ACCEPT jika Upper Bound ≤ TM   |   REJECT jika Upper Bound > TM',
+          keyPoints: [
+            'Jika Upper Bound ≤ TM: Risiko salah terima (ARIA) terkendali pada tingkat yang ditetapkan.',
+            'Jika Upper Bound > TM: Populasi tidak dapat diterima sebagaimana dicatat klien.'
+          ]
+        }
+      },
+      {
+        id: 'n_accept',
+        x: 666, y: 728, w: 195, h: 122,
+        stepNum: '✓',
+        title: 'POPULASI DITERIMA',
+        badge: 'ACCEPT',
+        theme: 'emerald',
+        paths: ['all', 'nonstat', 'mus', 'variables'],
+        stepsCovered: 'Step 14 (Accept)',
+        lines: [
+          'Saldo Wajar',
+          'Dokumentasi Kerja'
+        ],
+        details: {
+          summary: 'Auditor menyimpulkan bahwa nilai buku populasi tidak mengandung salah saji material dan dinyatakan secara wajar.',
+          formula: 'Kesimpulan: Recorded Balance is Fairly Stated',
+          keyPoints: [
+            'Mendokumentasikan parameter, sampel, hasil konfirmasi, dan proyeksi dalam kertas kerja audit.',
+            'Melanjutkan ke area siklus audit berikutnya.'
+          ]
+        }
+      },
+      {
+        id: 'n_reject',
+        x: 895, y: 728, w: 185, h: 122,
+        stepNum: '!',
+        title: 'POPULASI DITOLAK',
+        badge: 'REJECT',
+        theme: 'red',
+        paths: ['all', 'nonstat', 'mus', 'variables'],
+        stepsCovered: 'Step 14 (Reject Loop)',
+        lines: [
+          'Minta Koreksi Klien',
+          'Perluas Sampel / Opini'
+        ],
+        details: {
+          summary: 'Batas salah saji melampaui TM. Memicu Feedback Loop untuk memperluas ukuran sampel, meminta jurnal penyesuaian klien, atau memodifikasi opini audit.',
+          formula: 'Feedback Loop → Ubah Parameter / Tambah Sampel / Adjusting Entry',
+          keyPoints: [
+            '1. Minta klien mengoreksi catatan akun yang salah saji sehingga Upper Bound turun ≤ TM.',
+            '2. Perluas ukuran sampel (kembali ke Step 4) jika auditor menduga sampel awal tidak representatif.',
+            '3. Modifikasi laporan audit (Qualified / Adverse) jika klien menolak penyesuaian.'
+          ]
+        }
+      }
+    ];
+
+    // FLOW EDGES BETWEEN NODES
+    const ARCH_EDGES = [
+      { id: 'e1', from: 'n_inputs', to: 'n_def', label: 'Input', color: 'amber', paths: ['all', 'nonstat', 'mus', 'variables'], side: 'h' },
+      { id: 'e2', from: 'n_def', to: 'n_strat', label: 'Strata', color: 'blue', paths: ['all', 'nonstat', 'mus', 'variables'], side: 'h' },
+      { id: 'e3', from: 'n_strat', to: 'n_size', label: 'Kalkulasi', color: 'blue', paths: ['all', 'nonstat', 'mus', 'variables'], side: 'h' },
+      
+      // Split from n_size to 3 Methodologies
+      { id: 'e4a', from: 'n_size', to: 'm_nonstat', label: 'Metode 1', color: 'emerald', paths: ['all', 'nonstat'], side: 'v_split' },
+      { id: 'e4b', from: 'n_size', to: 'm_mus', label: 'Metode 2', color: 'purple', paths: ['all', 'mus'], side: 'v_split' },
+      { id: 'e4c', from: 'n_size', to: 'm_var', label: 'Metode 3', color: 'pink', paths: ['all', 'variables'], side: 'v_split' },
+
+      // Merge from 3 Methodologies to n_select
+      { id: 'e5a', from: 'm_nonstat', to: 'n_select', label: 'Sampel', color: 'emerald', paths: ['all', 'nonstat'], side: 'v_merge' },
+      { id: 'e5b', from: 'm_mus', to: 'n_select', label: 'Sampel', color: 'purple', paths: ['all', 'mus'], side: 'v_merge' },
+      { id: 'e5c', from: 'm_var', to: 'n_select', label: 'Sampel', color: 'pink', paths: ['all', 'variables'], side: 'v_merge' },
+
+      // Phase II Execution
+      { id: 'e6', from: 'n_select', to: 'n_test', label: 'Data Hasil', color: 'cyan', paths: ['all', 'nonstat', 'mus', 'variables'], side: 'h' },
+
+      // Phase II to Phase III
+      { id: 'e7', from: 'n_test', to: 'n_project', label: 'Hasil Audit', color: 'purple', paths: ['all', 'nonstat', 'mus', 'variables'], side: 'v_cross' },
+
+      // Phase III Decision
+      { id: 'e8', from: 'n_project', to: 'n_gate', label: 'Bandingkan', color: 'amber', paths: ['all', 'nonstat', 'mus', 'variables'], side: 'h' },
+      { id: 'e9', from: 'n_gate', to: 'n_accept', label: 'YA (≤ TM)', color: 'emerald', paths: ['all', 'nonstat', 'mus', 'variables'], side: 'h' },
+      { id: 'e10', from: 'n_gate', to: 'n_reject', label: 'TIDAK (> TM)', color: 'red', paths: ['all', 'nonstat', 'mus', 'variables'], side: 'h_jump' },
+
+      // Feedback Loop from Reject back to n_size / n_inputs
+      { id: 'e_loop', from: 'n_reject', to: 'n_size', label: 'Loop Koreksi / Tambah Sampel', color: 'red', paths: ['all', 'nonstat', 'mus', 'variables'], side: 'feedback' }
+    ];
+
+    const FOURTEEN_STEPS = [
+      { step: 'Step 1', phase: 'Fase I', title: 'Menyatakan Tujuan Pengujian Audit', node: 'n_def' },
+      { step: 'Step 2', phase: 'Fase I', title: 'Memutuskan Apakah Sampling Audit Berlaku', node: 'n_def' },
+      { step: 'Step 3', phase: 'Fase I', title: 'Mendefinisikan Salah Saji (Misstatement)', node: 'n_def' },
+      { step: 'Step 4', phase: 'Fase I', title: 'Mendefinisikan Populasi & Stratifikasi', node: 'n_strat' },
+      { step: 'Step 5', phase: 'Fase I', title: 'Mendefinisikan Unit Sampling (Akun vs $1)', node: 'n_def' },
+      { step: 'Step 6', phase: 'Fase I', title: 'Menetapkan Tolerable Misstatement (TM)', node: 'n_inputs' },
+      { step: 'Step 7', phase: 'Fase I', title: 'Menetapkan ARIA & ARIR', node: 'n_inputs' },
+      { step: 'Step 8', phase: 'Fase I', title: 'Mengestimasi Salah Saji Populasi (EPER)', node: 'n_inputs' },
+      { step: 'Step 9', phase: 'Fase I', title: 'Menentukan Ukuran Sampel Awal (n)', node: 'n_size' },
+      { step: 'Step 10', phase: 'Fase II', title: 'Memilih Sampel (Random / PPS / Stratified)', node: 'n_select' },
+      { step: 'Step 11', phase: 'Fase II', title: 'Melaksanakan Prosedur Audit (Konfirmasi)', node: 'n_test' },
+      { step: 'Step 12', phase: 'Fase III', title: 'Menggeneralisasi dari Sampel ke Populasi', node: 'n_project' },
+      { step: 'Step 13', phase: 'Fase III', title: 'Menganalisis Salah Saji Secara Kualitatif', node: 'n_project' },
+      { step: 'Step 14', phase: 'Fase III', title: 'Memutuskan Akseptabilitas Populasi', node: 'n_gate' }
+    ];
+
+    // Theme Color Palette Mapping
+    const THEME_STYLES = {
+      amber:   { border: 'border-amber-500', bg: 'bg-amber-500/15', header: 'bg-amber-500 text-slate-950', text: 'text-amber-300', stroke: '#f59e0b' },
+      blue:    { border: 'border-blue-500', bg: 'bg-blue-500/15', header: 'bg-blue-600 text-white', text: 'text-blue-300', stroke: '#3b82f6' },
+      emerald: { border: 'border-emerald-500', bg: 'bg-emerald-500/15', header: 'bg-emerald-600 text-white', text: 'text-emerald-300', stroke: '#10b981' },
+      purple:  { border: 'border-purple-500', bg: 'bg-purple-500/15', header: 'bg-purple-600 text-white', text: 'text-purple-300', stroke: '#a855f7' },
+      pink:    { border: 'border-pink-500', bg: 'bg-pink-500/15', header: 'bg-pink-600 text-white', text: 'text-pink-300', stroke: '#ec4899' },
+      cyan:    { border: 'border-cyan-500', bg: 'bg-cyan-500/15', header: 'bg-cyan-600 text-white', text: 'text-cyan-300', stroke: '#06b6d4' },
+      red:     { border: 'border-red-500', bg: 'bg-red-500/15', header: 'bg-red-600 text-white', text: 'text-red-300', stroke: '#ef4444' }
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    let state = {
+      selectedNodeId: 'n_inputs',
+      pathFilter: 'all',
+      zoom: 1.0,
+      simIndex: -1,
+      autoPlayTimer: null,
+      simDecision: 'accept' // 'accept' or 'reject'
+    };
+
+    // =========================================================================
+    // 3. RENDER NODES & SVG CONNECTORS
+    // =========================================================================
+    function renderDiagram() {
+      const nodesContainer = document.getElementById('nodes-container');
+      nodesContainer.innerHTML = '';
+
+      ARCH_NODES.forEach(node => {
+        const st = THEME_STYLES[node.theme];
+        const isSelected = state.selectedNodeId === node.id;
+        const isPathMatch = state.pathFilter === 'all' || node.paths.includes(state.pathFilter);
+
+        const el = document.createElement('div');
+        el.id = `node-${node.id}`;
+        el.style.left = `${node.x}px`;
+        el.style.top = `${node.y}px`;
+        el.style.width = `${node.w}px`;
+        el.style.minHeight = `${node.h}px`;
+
+        el.className = `arch-node absolute rounded-xl border ${st.border} bg-[#11192e]/95 backdrop-blur-sm shadow-lg flex flex-col overflow-hidden ${!isPathMatch ? 'dimmed' : ''} ${isSelected ? 'selected' : ''}`;
+        el.onclick = (e) => {
+          e.stopPropagation();
+          selectNode(node.id);
+        };
+
+        const linesHtml = node.lines.map(line => `
+          <li class="flex items-start gap-1.5 text-[11px] leading-snug text-slate-300">
+            <span class="${st.text} font-bold mt-0.5">•</span>
+            <span>${line}</span>
+          </li>
+        `).join('');
+
+        el.innerHTML = `
+          <div class="${st.header} px-3 py-1.5 flex items-center justify-between gap-2">
+            <span class="font-bold text-xs truncate">${node.stepNum}. ${node.title}</span>
+            <span class="text-[9px] font-mono font-extrabold px-1.5 py-0.5 rounded bg-black/25 tracking-wider shrink-0">${node.badge}</span>
+          </div>
+          <div class="p-2.5 flex-1 flex flex-col justify-between">
+            <ul class="space-y-1">
+              ${linesHtml}
+            </ul>
+            <div class="mt-2 pt-1.5 border-t border-slate-800/90 flex items-center justify-between text-[10px] font-mono text-slate-400">
+              <span>${node.stepsCovered}</span>
+              <span class="${st.text}">Klik detail →</span>
+            </div>
+          </div>
+        `;
+
+        nodesContainer.appendChild(el);
+      });
+
+      renderConnectors();
+    }
+
+    function renderConnectors() {
+      const svg = document.getElementById('connector-svg');
+      // Keep <defs>
+      const defs = svg.querySelector('defs').outerHTML;
+      let pathsHtml = defs;
+
+      const nodeMap = {};
+      ARCH_NODES.forEach(n => nodeMap[n.id] = n);
+
+      ARCH_EDGES.forEach(edge => {
+        const src = nodeMap[edge.from];
+        const dst = nodeMap[edge.to];
+        if (!src || !dst) return;
+
+        const isPathMatch = state.pathFilter === 'all' || edge.paths.includes(state.pathFilter);
+        const strokeColor = THEME_STYLES[edge.color].stroke;
+        const opacity = isPathMatch ? '0.92' : '0.15';
+
+        let d = '';
+        let labelX = 0;
+        let labelY = 0;
+        let extraClass = isPathMatch ? 'flow-line-active' : '';
+
+        if (edge.side === 'h') {
+          const x1 = src.x + src.w;
+          const y1 = src.y + src.h / 2;
+          const x2 = dst.x - 4;
+          const y2 = dst.y + dst.h / 2;
+          d = `M ${x1} ${y1} L ${x2} ${y2}`;
+          labelX = (x1 + x2) / 2;
+          labelY = y1 - 8;
+        } else if (edge.side === 'h_jump') {
+          // Jump from n_gate over n_accept to n_reject via bottom/top arc
+          const x1 = src.x + src.w / 2;
+          const y1 = src.y + src.h;
+          const x2 = dst.x + dst.w / 2;
+          const y2 = dst.y + dst.h + 4;
+          d = `M ${x1} ${y1} L ${x1} ${y1 + 18} L ${x2} ${y1 + 18} L ${x2} ${y2}`;
+          labelX = (x1 + x2) / 2;
+          labelY = y1 + 14;
+        } else if (edge.side === 'v_split') {
+          const x1 = src.x + src.w / 2;
+          const y1 = src.y + src.h;
+          const x2 = dst.x + dst.w / 2;
+          const y2 = dst.y - 4;
+          const midY = y1 + 20;
+          d = `M ${x1} ${y1} L ${x1} ${midY} L ${x2} ${midY} L ${x2} ${y2}`;
+          labelX = x2;
+          labelY = midY - 6;
+        } else if (edge.side === 'v_merge') {
+          const x1 = src.x + src.w / 2;
+          const y1 = src.y + src.h;
+          const x2 = dst.x + dst.w / 2;
+          const y2 = dst.y - 4;
+          const midY = y1 + 32;
+          d = `M ${x1} ${y1} L ${x1} ${midY} L ${x2} ${midY} L ${x2} ${y2}`;
+          labelX = x1;
+          labelY = midY - 6;
+        } else if (edge.side === 'v_cross') {
+          const x1 = src.x + src.w / 2;
+          const y1 = src.y + src.h;
+          const x2 = dst.x + dst.w / 2;
+          const y2 = dst.y - 4;
+          const midY = (y1 + y2) / 2;
+          d = `M ${x1} ${y1} L ${x1} ${midY} L ${x2} ${midY} L ${x2} ${y2}`;
+          labelX = (x1 + x2) / 2;
+          labelY = midY - 6;
+        } else if (edge.side === 'feedback') {
+          // Right-side feedback loop from n_reject up to n_size
+          const x1 = src.x + src.w;
+          const y1 = src.y + src.h / 2;
+          const x2 = dst.x + dst.w;
+          const y2 = dst.y + dst.h / 2;
+          const rightLane = 1112;
+          d = `M ${x1} ${y1} L ${rightLane} ${y1} L ${rightLane} ${y2} L ${x2 + 5} ${y2}`;
+          labelX = rightLane - 8;
+          labelY = 480;
+          extraClass = 'flow-line-feedback';
+        }
+
+        pathsHtml += `
+          <g opacity="${opacity}">
+            <path d="${d}" fill="none" stroke="${strokeColor}" stroke-width="2.2" class="${extraClass}" marker-end="url(#arrow-${edge.color})" />
+            ${edge.side === 'feedback' ? `
+              <rect x="${labelX - 155}" y="${labelY - 12}" width="150" height="20" rx="5" fill="#450a0a" stroke="#ef4444" stroke-width="1" />
+              <text x="${labelX - 80}" y="${labelY + 2}" fill="#fca5a5" font-size="9.5" font-family="JetBrains Mono" font-weight="bold" text-anchor="middle">${edge.label}</text>
+            ` : `
+              <rect x="${labelX - 36}" y="${labelY - 10}" width="72" height="15" rx="4" fill="#0f172a" stroke="${strokeColor}" stroke-width="0.8" />
+              <text x="${labelX}" y="${labelY + 1}" fill="#f8fafc" font-size="9" font-family="JetBrains Mono" font-weight="600" text-anchor="middle">${edge.label}</text>
+            `}
+          </g>
+        `;
+      });
+
+      svg.innerHTML = pathsHtml;
+    }
+
+    // =========================================================================
+    // 4. INSPECTOR & INTERACTION HANDLERS
+    // =========================================================================
+    function selectNode(nodeId) {
+      state.selectedNodeId = nodeId;
+      renderDiagram();
+
+      const node = ARCH_NODES.find(n => n.id === nodeId);
+      if (!node) return;
+
+      const st = THEME_STYLES[node.theme];
+      const container = document.getElementById('inspector-content');
+
+      const pointsHtml = node.details.keyPoints.map(pt => `
+        <li class="flex items-start gap-2 text-xs text-slate-300 bg-slate-900/70 p-2.5 rounded-xl border border-slate-800">
+          <span class="${st.text} font-bold mt-0.5">▸</span>
+          <span>${pt}</span>
+        </li>
+      `).join('');
+
+      container.innerHTML = `
+        <div class="rounded-xl border ${st.border} ${st.bg} p-3.5">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-950/70 ${st.text}">${node.badge} • ${node.stepsCovered}</span>
+            <span class="text-xs font-mono text-slate-300">Blok #${node.stepNum}</span>
+          </div>
+          <h2 class="text-base font-bold text-white mt-1">${node.title}</h2>
+          <p class="text-xs text-slate-200 mt-1.5 leading-relaxed">${node.details.summary}</p>
+        </div>
+
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+          <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1">Formula / Logika Audit</div>
+          <div class="font-mono text-xs ${st.text} font-semibold break-words">${node.details.formula}</div>
+        </div>
+
+        <div>
+          <h4 class="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Poin Penting Metodologi</h4>
+          <ul class="space-y-2">
+            ${pointsHtml}
+          </ul>
+        </div>
+      `;
+
+      // Highlight active node pulse if in simulation
+      document.querySelectorAll('.arch-node').forEach(el => el.classList.remove('sim-active-node'));
+      const activeEl = document.getElementById(`node-${nodeId}`);
+      if (activeEl) activeEl.classList.add('sim-active-node');
+    }
+
+    function setPathFilter(path) {
+      state.pathFilter = path;
+      document.querySelectorAll('.path-btn').forEach(btn => {
+        btn.classList.remove('bg-slate-700', 'text-white', 'ring-1', 'ring-slate-500');
+      });
+      const activeBtn = document.getElementById(`btn-path-${path}`);
+      if (activeBtn) activeBtn.classList.add('bg-slate-700', 'text-white', 'ring-1', 'ring-slate-500');
+
+      const statusMap = {
+        all: 'Menampilkan seluruh 3 jalur metodologi Chapter 17',
+        nonstat: 'Filter Aktif: Jalur A — Nonstatistical Sampling (Stratified)',
+        mus: 'Filter Aktif: Jalur B — Monetary Unit Sampling (MUS / PPS)',
+        variables: 'Filter Aktif: Jalur C — Variables Sampling (Difference / Ratio / MPU)'
+      };
+      document.getElementById('sim-status-text').textContent = statusMap[path];
+      renderDiagram();
+    }
+
+    function switchRightTab(tabName) {
+      ['inspector', 'simulator', 'reference'].forEach(t => {
+        document.getElementById(`panel-${t}`).classList.add('hidden');
+        const btn = document.getElementById(`tab-${t}`);
+        btn.classList.remove('bg-slate-800', 'text-white');
+        btn.classList.add('text-slate-400');
+      });
+      document.getElementById(`panel-${tabName}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`tab-${tabName}`);
+      activeBtn.classList.add('bg-slate-800', 'text-white');
+      activeBtn.classList.remove('text-slate-400');
+    }
+
+    // =========================================================================
+    // 5. STEP-BY-STEP WALKTHROUGH SIMULATION
+    // =========================================================================
+    function getWalkthroughSequence() {
+      const methodNode = state.pathFilter === 'nonstat' ? 'm_nonstat'
+                       : state.pathFilter === 'variables' ? 'm_var'
+                       : 'm_mus';
+      const outcomeNode = state.simDecision === 'reject' ? 'n_reject' : 'n_accept';
+      const seq = ['n_inputs', 'n_def', 'n_strat', 'n_size', methodNode, 'n_select', 'n_test', 'n_project', 'n_gate', outcomeNode];
+      if (state.simDecision === 'reject') {
+        seq.push('n_size'); // Show feedback loop returning to sample size!
+      }
+      return seq;
+    }
+
+    function stepSimulation(delta) {
+      switchRightTab('inspector');
+      const seq = getWalkthroughSequence();
+      state.simIndex = (state.simIndex + delta + seq.length) % seq.length;
+      const targetId = seq[state.simIndex];
+      selectNode(targetId);
+
+      const node = ARCH_NODES.find(n => n.id === targetId);
+      document.getElementById('sim-status-text').textContent =
+        `Simulasi Langkah [${state.simIndex + 1}/${seq.length}]: ${node.title}`;
+    }
+
+    function toggleAutoPlay() {
+      const btn = document.getElementById('btn-autoplay');
+      const label = document.getElementById('label-autoplay');
+      if (state.autoPlayTimer) {
+        clearInterval(state.autoPlayTimer);
+        state.autoPlayTimer = null;
+        label.textContent = 'Simulasi Alur';
+        btn.classList.replace('bg-rose-600', 'bg-cyan-600');
+      } else {
+        stepSimulation(1);
+        state.autoPlayTimer = setInterval(() => stepSimulation(1), 2000);
+        label.textContent = 'Stop Simulasi';
+        btn.classList.replace('bg-cyan-600', 'bg-rose-600');
+      }
+    }
+
+    // =========================================================================
+    // 6. LIVE AUDIT SAMPLING CALCULATOR & DECISION ENGINE
+    // =========================================================================
+    function applyPresetScenario(type) {
+      if (type === 'pass') {
+        document.getElementById('sim-sample-error').value = 1800;
+      } else {
+        document.getElementById('sim-sample-error').value = 14500;
+      }
+      runAuditSimulation();
+    }
+
+    function runAuditSimulation() {
+      const method = document.getElementById('sim-method').value;
+      const popVal = parseFloat(document.getElementById('sim-pop-value').value) || 1000000;
+      const tm = parseFloat(document.getElementById('sim-tm').value) || 40000;
+      const aria = parseInt(document.getElementById('sim-aria').value) || 10;
+      const popN = parseInt(document.getElementById('sim-pop-n').value) || 400;
+      const sampleBook = parseFloat(document.getElementById('sim-sample-book').value) || 150000;
+      const sampleError = parseFloat(document.getElementById('sim-sample-error').value) || 0;
+
+      // Sync diagram path highlight with selected calculator method
+      setPathFilter(method);
+
+      const confMap = { 5: 3.00, 10: 2.31, 15: 1.90, 25: 1.39 };
+      const zMap = { 5: 1.96, 10: 1.64, 15: 1.44, 25: 1.15 };
+      const rf = confMap[aria] || 2.31;
+      const z = zMap[aria] || 1.64;
+
+      let sampleSize = 0;
+      let pointEstimate = 0;
+      let upperBound = 0;
+      let extraMetricLabel = '';
+      let extraMetricVal = '';
+
+      if (method === 'mus') {
+        // MUS Formula: n = (Population * RF) / TM
+        sampleSize = Math.ceil((popVal * rf) / tm);
+        const interval = popVal / sampleSize;
+        const tainting = sampleBook > 0 ? (sampleError / sampleBook) : 0;
+        pointEstimate = tainting * popVal;
+        const basicPrecision = interval * rf;
+        const incrementalAllowance = pointEstimate * 1.15; // conservative MUS incremental factor
+        upperBound = basicPrecision + incrementalAllowance;
+        extraMetricLabel = 'Sampling Interval (J)';
+        extraMetricVal = `$${Math.round(interval).toLocaleString()}`;
+      } else if (method === 'nonstat') {
+        // AICPA Nonstatistical Formula: n = (Pop / TM) * Confidence Factor
+        sampleSize = Math.ceil((popVal / tm) * rf);
+        const errorRatio = sampleBook > 0 ? (sampleError / sampleBook) : 0;
+        pointEstimate = errorRatio * popVal;
+        // Qualitative allowance buffer ~ 50% of TM or scaled
+        upperBound = pointEstimate + (tm * 0.35);
+        extraMetricLabel = 'Rasio Salah Saji Sampel';
+        extraMetricVal = `${(errorRatio * 100).toFixed(2)}%`;
+      } else {
+        // Variables Sampling (Difference Estimation)
+        const estSd = tm * 0.35; // assumed std dev of differences
+        const desiredPrec = tm * 0.5;
+        sampleSize = Math.min(popN, Math.max(30, Math.ceil(Math.pow((popN * z * estSd) / desiredPrec, 2))));
+        const avgSampleBook = sampleBook / Math.max(1, sampleSize);
+        const avgDiff = sampleError / Math.max(1, sampleSize);
+        pointEstimate = popN * avgDiff;
+        const cpi = popN * z * (estSd / Math.sqrt(sampleSize));
+        upperBound = Math.abs(pointEstimate) + cpi;
+        extraMetricLabel = 'Computed Precision (CPI)';
+        extraMetricVal = `± $${Math.round(cpi).toLocaleString()}`;
+      }
+
+      const isAccepted = upperBound <= tm;
+      state.simDecision = isAccepted ? 'accept' : 'reject';
+
+      const outCard = document.getElementById('sim-output-card');
+      outCard.className = isAccepted
+        ? 'rounded-xl border border-emerald-500/50 bg-emerald-950/25 p-3.5 space-y-2.5'
+        : 'rounded-xl border border-red-500/50 bg-red-950/25 p-3.5 space-y-2.5';
+
+      outCard.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider ${isAccepted ? 'text-emerald-400' : 'text-red-400'}">
+            ${isAccepted ? '✓ POPULASI DITERIMA (ACCEPT)' : '⚠ POPULASI DITOLAK (REJECT)'}
+          </span>
+          <span class="text-[11px] font-mono px-2 py-0.5 rounded ${isAccepted ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-500/20 text-red-300'}">
+            Bound ${isAccepted ? '≤' : '>'} TM
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 text-xs font-mono">
+          <div class="bg-slate-950/80 p-2 rounded-lg border border-slate-800">
+            <div class="text-[10px] text-slate-400">Ukuran Sampel (n)</div>
+            <div class="text-sm font-bold text-white">${sampleSize} unit</div>
+          </div>
+          <div class="bg-slate-950/80 p-2 rounded-lg border border-slate-800">
+            <div class="text-[10px] text-slate-400">${extraMetricLabel}</div>
+            <div class="text-sm font-bold text-cyan-300">${extraMetricVal}</div>
+          </div>
+          <div class="bg-slate-950/80 p-2 rounded-lg border border-slate-800">
+            <div class="text-[10px] text-slate-400">Point Estimate Error</div>
+            <div class="text-sm font-bold text-purple-300">$${Math.round(pointEstimate).toLocaleString()}</div>
+          </div>
+          <div class="bg-slate-950/80 p-2 rounded-lg border border-slate-800">
+            <div class="text-[10px] text-slate-400">Upper Misstatement Bound</div>
+            <div class="text-sm font-bold ${isAccepted ? 'text-emerald-400' : 'text-red-400'}">$${Math.round(upperBound).toLocaleString()}</div>
+          </div>
+        </div>
+
+        <p class="text-[11px] leading-relaxed ${isAccepted ? 'text-emerald-200' : 'text-red-200'}">
+          ${isAccepted
+            ? `Upper Bound ($${Math.round(upperBound).toLocaleString()}) berada di bawah Tolerable Misstatement ($${tm.toLocaleString()}). Saldo dinyatakan wajar.`
+            : `Upper Bound ($${Math.round(upperBound).toLocaleString()}) melebihi TM ($${tm.toLocaleString()}) sebesar $${Math.round(upperBound - tm).toLocaleString()}. Feedback Loop aktif: minta jurnal koreksi klien atau perluas sampel!`}
+        </p>
+      `;
+    }
+
+    // =========================================================================
+    // 7. ZOOM & DRAG-TO-PAN VIEWPORT CONTROLS
+    // =========================================================================
+    function changeZoom(delta) {
+      state.zoom = Math.min(1.4, Math.max(0.6, +(state.zoom + delta).toFixed(2)));
+      applyZoom();
+    }
+
+    function resetView() {
+      state.zoom = 1.0;
+      applyZoom();
+      const vp = document.getElementById('canvas-viewport');
+      vp.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+    }
+
+    function applyZoom() {
+      const stage = document.getElementById('diagram-stage');
+      stage.style.transform = `scale(${state.zoom})`;
+      document.getElementById('zoom-display').textContent = `${Math.round(state.zoom * 100)}%`;
+    }
+
+    function initDragPan() {
+      const vp = document.getElementById('canvas-viewport');
+      let isDown = false;
+      let startX, startY, scrollLeft, scrollTop;
+
+      vp.addEventListener('mousedown', (e) => {
+        if (e.target.closest('.arch-node')) return;
+        isDown = true;
+        startX = e.pageX - vp.offsetLeft;
+        startY = e.pageY - vp.offsetTop;
+        scrollLeft = vp.scrollLeft;
+        scrollTop = vp.scrollTop;
+      });
+      vp.addEventListener('mouseleave', () => { isDown = false; });
+      vp.addEventListener('mouseup', () => { isDown = false; });
+      vp.addEventListener('mousemove', (e) => {
+        if (!isDown) return;
+        e.preventDefault();
+        const x = e.pageX - vp.offsetLeft;
+        const y = e.pageY - vp.offsetTop;
+        vp.scrollLeft = scrollLeft - (x - startX);
+        vp.scrollTop = scrollTop - (y - startY);
+      });
+    }
+
+    function renderStepsReference() {
+      const list = document.getElementById('steps-list');
+      list.innerHTML = FOURTEEN_STEPS.map(item => `
+        <div onclick="selectNode('${item.node}'); switchRightTab('inspector');" class="p-2.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-800 cursor-pointer flex items-center justify-between gap-2 transition">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-400">${item.step}</span>
+              <span class="text-[10px] font-mono text-slate-400">${item.phase}</span>
+            </div>
+            <div class="text-xs font-medium text-slate-200 mt-1">${item.title}</div>
+          </div>
+          <span class="text-xs text-slate-500 font-mono">Lihat →</span>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // INITIALIZATION
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      renderDiagram();
+      selectNode('n_inputs');
+      renderStepsReference();
+      runAuditSimulation();
+      setPathFilter('all');
+      initDragPan();
+    });
+  </script>
+</body>
+</html>
