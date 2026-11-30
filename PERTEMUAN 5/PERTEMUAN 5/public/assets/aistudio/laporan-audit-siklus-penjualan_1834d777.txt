@@ -1,0 +1,112 @@
+================================================================================
+          LAPORAN AUDIT SIKLUS PENJUALAN DAN PENAGIHAN (CHAPTER 14)
+                   PT NUSANTARA DISTRIBUSI MANDIRI
+                        TAHUN BUKU 2023
+================================================================================
+Standar Acuan : SA / SPAP & Arens et al. (18th Edition)
+Klien Audit   : PT Nusantara Distribusi Mandiri
+Periode Audit : 31 Desember 2023
+Firma Audit   : KAP Prof. Dr. Zulkarnain & Rekan
+================================================================================
+
+1. PROFIL KLIEN AUDIT DAN EVALUASI PENGENDALIAN INTERN
+--------------------------------------------------------------------------------
+PT Nusantara Distribusi Mandiri merupakan perusahaan distributor perdagangan
+besar barang-barang konsumsi (consumer goods) yang melayani penjualan kredit
+kepada pelanggan ritel dan grosir di seluruh Indonesia dengan termin standar
+2/10, n/30 [1].
+
+Sistem Informasi Akuntansi Penjualan terintegrasi dengan Buku Besar Piutang Usaha
+(AR Sub Ledger - Akun 1102) dan Persediaan (Inventory Ledger) [2, 4]. Hasil evaluasi awal
+menunjukkan kelemahan signifikan (significant deficiency) pada pemisahan fungsi
+(segregation of duties) dan efektivitas pengendalian aplikasi (application controls) [2].
+
+2. NARASI ALUR PEMROSESAN TRANSAKSI 5 DEPARTEMEN UTAMA
+--------------------------------------------------------------------------------
+1. Departemen Penjualan: Menerima Sales Order (SO) dari pelanggan dan
+   menginput ke sistem ERP [3].
+2. Departemen Kredit: Melakukan pemeriksaan plafon kredit (Credit Limit Check)
+   dan menerbitkan Otorisasi Kredit [3].
+3. Departemen Gudang & Pengiriman: Mengeluarkan barang berdasarkan Shipping
+   Order dan menerbitkan Bill of Lading (BL) / Surat Jalan [3].
+4. Departemen Penagihan (Billing): Memeriksa persandingan 3 arah (3-Way Match:
+   SO, BL, Approved Price List) dan mencetak Faktur Penjualan (Sales Invoice) [3].
+5. Departemen Akuntansi: Mencatat Faktur ke Jurnal Penjualan Kredit (4101) dan
+   memutakhirkan Buku Besar Piutang Usaha (1102) serta AR Sub Ledger [4].
+
+3. MATRIKS DAN ANALISIS 5 TEMUAN ANOMALI AUDIT (%SYM ⚠)
+--------------------------------------------------------------------------------
++------------+-------------+-----------------+----------------+-------------------------------------------------------------+
+| Kode       | No. Bukti   | Asersi Utama    | Nilai Selisih  | Deskripsi Temuan & Prosedur Audit                           |
++------------+-------------+-----------------+----------------+-------------------------------------------------------------+
+| ANOMALI 1  | SJ-1003     | Occurrence      | Rp150.000.000  | Penjualan fiktif (Sham Sale) tanpa Bill of Lading (BL) [4, 14]. |
+|            |             |                 |                | Pengujian STOT: Vouching dari Faktur ke BL/Surat Jalan [12, 17].|
+| ANOMALI 2  | BL-803      | Completeness    | Rp60.000.000   | Pengiriman barang 25 Des 2023 belum diterbitkan faktur [4, 15]. |
+|            |             |                 |                | Pengujian STOT: Tracing dari BL ke Jurnal Penjualan [12, 17].|
+| ANOMALI 3  | SJ-1004     | Accuracy        | Rp10.000.000   | Overpriced Invoice: Ditagih Rp85.000 vs Price List Rp75.000 [4, 16].|
+|            |             |                 |                | Pengujian STOT: Recalculation & Cross-check Price List [12, 17].|
+| ANOMALI 4  | SJ-1006     | Cutoff/Timing   | Rp90.000.000   | Pengakuan prematur 31 Des 2023, barang dikirim 4 Jan 2024 [4, 11].|
+|            |             |                 |                | Pengujian STOT: Cutoff Test Shipping Log vs Sales Journal [12, 17].|
+| ANOMALI 5  | SJ-1007     | Authorization   | Rp300.000.000  | Plafon kredit PT Cahaya Utama terlampaui (Plafon Rp150M) [4, 10].|
+|            |             |                 |                | Pengujian TOC: Testing Otorisasi Kredit Manajer Kredit [12, 17].|
++------------+-------------+-----------------+----------------+-------------------------------------------------------------+
+
+4. REKONSILIASI PENJUALAN KREDIT AUDITED
+--------------------------------------------------------------------------------
+Total Penjualan Kredit Dicatat Klien (Sampel Audit)          : Rp625.000.000 [12]
+Koreksi Audit:
+- Anomali 1 (Eliminasi Sham Sale SJ-1003)                  : (Rp150.000.000) [12]
++ Anomali 2 (Akrual Unbilled Shipment BL-803)               :  Rp60.000.000 [12]
+- Anomali 3 (Koreksi Overprice SJ-1004)                     : (Rp10.000.000) [12]
+- Anomali 4 (Eliminasi Cutoff Error SJ-1006)                : (Rp90.000.000) [12]
+--------------------------------------------------------------------------------
+TOTAL PENJUALAN KREDIT TERKOREKSI (AUDITED)                 : Rp435.000.000 [12]
+
+5. USULAN JURNAL PENYESUAIAN AUDIT (AUDIT ADJUSTING ENTRIES - AJE)
+--------------------------------------------------------------------------------
+1. Koreksi Anomali 1 (SJ-1003 - Occurrence / Sham Sale):
+   (Dr) 4101 Penjualan Kredit                     Rp150.000.000
+        (Cr) 1102 Piutang Usaha (PT Delta Niaga)            Rp150.000.000
+   (Mengeliminasi pencatatan penjualan fiktif tanpa bukti pengiriman barang).
+
+2. Koreksi Anomali 2 (BL-803 - Completeness / Unbilled Shipment):
+   (Dr) 1102 Piutang Usaha (PT Sinar Mulia)        Rp60.000.000
+        (Cr) 4101 Penjualan Kredit                          Rp60.000.000
+   (Mencatat pengakuan penjualan dan piutang atas barang yang telah dikirim).
+
+3. Koreksi Anomali 3 (SJ-1004 - Accuracy / Overpriced Invoice):
+   (Dr) 4101 Penjualan Kredit                      Rp10.000.000
+        (Cr) 1102 Piutang Usaha (PT Eka Maju)               Rp10.000.000
+   (Koreksi kelebihan harga faktur 1.000 unit PROD-A selisih Rp10.000/unit).
+
+4. Koreksi Anomali 4 (SJ-1006 - Cutoff / Timing Error):
+   (Dr) 4101 Penjualan Kredit                      Rp90.000.000
+        (Cr) 1102 Piutang Usaha (PT Sinar Mulia)            Rp90.000.000
+   (Mengeliminasi pengakuan penjualan prematur yang barangnya dikirim 2024).
+
+5. Catatan Anomali 5 (SJ-1007 - Authorization):
+   Tidak memerlukan penyesuaian angka piutang karena penjualan dan pengiriman
+   barang sah terjadi, namun direkomendasikan perbaikan pengendalian internal
+   (TOC) dan surat peringatan manajemen atas pelanggaran batasan plafon kredit.
+
+6. TEORI AUDIT: LOGIKA VOUCHING VS TRACING
+--------------------------------------------------------------------------------
+A. VOUCHING (Arah Pengujian Ke Belakang / Backward Testing):
+   - Alur  : Jurnal Penjualan (Akuntansi) ---> Dokumen Sumber (BL / Surat Jalan).
+   - Tujuan: Memuji Asersi OCCURRENCE (Keabsahan/Keterjadian).
+   - Fungsi: Memastikan bahwa transaksi yang dicatat benar-benar terjadi dan
+     memiliki bukti pengiriman barang yang sah (mendeteksi Penjualan Fiktif).
+
+B. TRACING (Arah Pengujian Ke Depan / Forward Testing):
+   - Alur  : Dokumen Sumber (BL / Surat Jalan) ---> Jurnal Penjualan (Akuntansi).
+   - Tujuan: Memuji Asersi COMPLETENESS (Kelengkapan).
+   - Fungsi: Memastikan bahwa seluruh barang yang telah diserahkan/dikirim telah
+     dicatat secara lengkap ke dalam jurnal tanpa ada yang terlewat (Unbilled).
+
+7. DUKUNGAN VISUALISASI DIORAMA 3D THREE.JS
+--------------------------------------------------------------------------------
+Diorama 3D Isometrik yang dibangun menggunakan Three.js & Cannon.js (Stroked Toon)
+merepresentasikan 5 departemen fisik serta 5 penanda anomali (⚠ Flags) interaktif.
+Visualisasi ini memungkinkan auditor melakukan inspeksi menyeluruh atas alur
+fisik dokumen dan lokasi kelemahan pengendalian internal.
+================================================================================
